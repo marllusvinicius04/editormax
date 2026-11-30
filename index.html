@@ -171,7 +171,7 @@
         <div id="design-templateTools" class="stack" hidden><hr><button id="design-personalize" hidden class="primary">Personalizar pré-design</button><small>Marque cada imagem do cliente como Foto substituível. Vincule as cores à paleta e a logo ao espaço Logo da marca.</small></div>
         <label class="field">Fundo da página<input id="design-pageBackground" type="color"></label>
         <label class="field">Cor do fundo vinculada<select id="design-pageBrandColor"></select></label>
-        <label id="design-captionField" class="field">Legenda para o feed<textarea id="design-caption" rows="5" maxlength="6500" placeholder="Escreva a legenda para a empresa copiar"></textarea></label>
+        <label id="design-captionField" class="field">Legenda para a empresa<textarea id="design-caption" rows="5" maxlength="6500" placeholder="Aqui na **MARCA** você encontra variedade!"></textarea><small>Use **MARCA** para inserir o nome da empresa automaticamente.</small></label>
       </aside>
       <div class="stage-wrap">
         <div class="stage-tools row spread"><label class="row">Zoom <select id="design-zoom"><option value="fit">Ajustar</option><option value="0.25">25%</option><option value="0.4">40%</option><option value="0.6">60%</option><option value="1">100%</option></select></label><small id="design-studioStatus" class="status" role="status"></small></div>
@@ -188,5 +188,7 @@
 <input type="file" id="design-editorImage" accept="image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp" hidden>
 </div>
 
-<script src="./script.js" defer></script>
+<dialog id="publishProgress" class="publish-progress">
+<div class="publish-progress-content"><span id="publishIndicator" class="max-spinner" aria-hidden="true"></span><strong id="publishTitle">Publicando no Portal</strong><progress id="publishMeter" max="1" value="0"></progress><p id="publishCount" role="status"></p><button id="publishDismiss" type="button" hidden>Fechar</button></div>
+</dialog><script src="./script.js" defer></script>
 </body></html>

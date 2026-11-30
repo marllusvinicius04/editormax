@@ -135,3 +135,24 @@ body>header.bar .mark{background:#b82842}body>header.bar button{background:#382a
 .max-spinner{width:28px;height:28px;border:3px solid #dbe7ff;border-top-color:#245ee8;border-radius:50%;animation:max-spin .8s linear infinite}
 @keyframes max-spin{to{transform:rotate(360deg)}}
 
+
+/* MAX Studio workspaces */
+#maxDashboard{background:#21192b;color:#fff;border-color:#382945}
+#maxDashboard button,#maxDashboard a{color:#fff}
+#maxDashboard button[aria-current=page]{background:#493457;color:#fff}
+#maxDashboard #logout{background:transparent;border-color:#6c5677}
+#designPanel .workbar,#photoPanel .top{background:#faf7fc;border-bottom:1px solid #e7dfeb;padding:12px}
+#designPanel .studio-grid,#photoPanel .layout{background:#f5f0f8}
+#designPanel .stage,#photoPanel .stage{background-color:#272234;background-image:radial-gradient(#ffffff21 1px,transparent 1px);background-size:18px 18px}
+#designPanel .tools,#photoPanel .inspector,#photoPanel .library{background:#fbf8fd;border-color:#e7dfeb}
+#designPanel .tools button,#photoPanel .inspector button{border-radius:8px}
+#designPanel .workbar button.primary,#photoPanel .top button.primary{background:linear-gradient(110deg,#763d8a,#a92c68);color:#fff;border:0}
+.publish-progress{border:0;border-radius:18px;padding:26px;width:min(370px,calc(100vw - 30px));box-shadow:0 20px 65px #1f142c59}
+.publish-progress::backdrop{background:#24182c88}
+.publish-progress-content{display:grid;justify-items:center;gap:13px;text-align:center}
+.publish-progress-content strong{font-size:19px}
+.publish-progress progress{width:100%;accent-color:#93418a}
+.publish-result{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:24px;background:#ffe9ed;color:#b02745}
+.publish-progress.success .publish-result{background:#e0f6e9;color:#137743}
+.publish-progress.success strong{color:#137743}
+.publish-progress.success progress{accent-color:#137743}

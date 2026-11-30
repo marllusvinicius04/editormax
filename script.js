@@ -481,7 +481,7 @@ function startStudio(item,documentData) {
   art=item;doc=documentData;selectItems([]);$('inlineText').hidden=true;history=[];future=[];dirty=false;drawing=null;generation++;
   canvas.width=doc.width;canvas.height=doc.height;
   $('artTitle').value=doc.title;$('caption').value=doc.caption || '';
-  $('captionField').hidden=doc.height!==1350;
+  $('captionField').hidden=false;
   $('artFormat').textContent=format(doc.height);
   $('templateTools').hidden=folder.mode!=='template';$('publishArt').hidden=folder.mode==='template';
   $('pageBackground').value=doc.background;
@@ -772,10 +772,11 @@ function resizeItem(item,start,axis,dx,dy,keepRatio) {
   const [ax,ay]=axis, rad=start.rotation*Math.PI/180,c=Math.cos(rad),s=Math.sin(rad);
   let width=ax?Math.max(8,start.w+ax*(dx*c+dy*s)):start.w;
   let height=ay?Math.max(8,start.h+ay*(-dx*s+dy*c)):start.h;
-  if(keepRatio && ax && ay){
+  if((keepRatio || item.type==='text') && ax && ay){
     const factor=Math.abs(width/start.w-1)>Math.abs(height/start.h-1)?width/start.w:height/start.h;
     const fit=Math.max(factor,8/start.w,8/start.h);
     width=start.w*fit;height=start.h*fit;
+    if(item.type==='text')item.size=Math.max(1,Math.round(start.size*fit*10)/10);
   }
   item.w=Math.round(width);item.h=Math.round(height);
   const dw=(item.w-start.w)/2,dh=(item.h-start.h)/2;
@@ -1837,6 +1838,8 @@ function setupCloud() {
   $('createDialog').addEventListener('cancel',event => { event.preventDefault(); if (!projectBusy) $('closeCreate').click(); });
   $('finishDialog').addEventListener('cancel',event => { if (projectBusy) event.preventDefault(); });
   $('deliver').onclick = publishAlbum;
+  $('publishDismiss').onclick=()=>$('publishProgress').close();
+  $('publishProgress').addEventListener('cancel',event=>{if(exporting)event.preventDefault();});
   $('createForm').onsubmit = createProject;
   $('finishForm').onsubmit = finishProject;
   $('homeBack').onclick = () => leaveEditor();
@@ -2587,16 +2590,23 @@ async function publishAlbum() {
   if (!currentProject || exporting || importing || projectBusy) return;
   exporting = true;
   refreshControls();
+  const progress=$('publishProgress'),meter=$('publishMeter'),total=photos.length;
+  const update=(done,message)=>{meter.value=done;$('publishCount').textContent=message+' · '+done+'/'+total;};
+  progress.classList.remove('success','failed');$('publishIndicator').className='max-spinner';$('publishIndicator').textContent='';
+  $('publishTitle').textContent='Publicando no Portal';$('publishDismiss').hidden=true;
+  meter.max=Math.max(1,total);update(0,'Salvando ajustes');progress.showModal();
   try {
     if (!await flushSave()) throw new Error('Sincronize os ajustes antes de publicar.');
     const id = currentProject.id;
     const {missing} = await cloud('prepare',{id});
     const work = photos.filter(photo => missing.includes(photo.id));
+    const staged=total-work.length;update(staged,'Enviando fotos');
     for (const [index,photo] of work.entries()) {
       status('Preparando '+(index+1)+' de '+work.length+' fotos para o portal…');
       const original=JSON.stringify(photo.edits)===JSON.stringify(initial());
       if(original) {
         await cloud('stage',{id,photoId:photo.id,version:photo.version,useOriginal:true});
+        update(staged+index+1,'Enviando fotos');
         continue;
       }
       const blob = await encode(photo,'image/jpeg',1);
@@ -2606,11 +2616,17 @@ async function publishAlbum() {
         await cloud('stage',{id,photoId:photo.id,version:photo.version,width:preview.width,
           height:preview.height,thumb:thumbnail(preview,300),base64:await fileBase64(blob)});
       } finally { preview.close(); }
+      update(staged+index+1,'Enviando fotos');
     }
+    update(total,'Confirmando publicação');
     const result = await cloud('publish',{id});
     currentProject.exported = result.updated;
     status(result.count+' fotos publicadas em resolução integral no Portal MAX.');
-  } catch (error) { status(error.message); }
+    progress.classList.add('success');$('publishTitle').textContent='Finalizado';$('publishIndicator').className='publish-result';$('publishIndicator').textContent='✓';update(total,'Fotos publicadas');
+    await new Promise(resolve=>setTimeout(resolve,1200));progress.close();
+  } catch (error) {
+    status(error.message);progress.classList.add('failed');$('publishTitle').textContent='Publicação interrompida';$('publishIndicator').className='publish-result';$('publishIndicator').textContent='!';$('publishCount').textContent=error.message;$('publishDismiss').hidden=false;
+  }
   finally {
     const message = $('status').textContent;
     exporting = false;

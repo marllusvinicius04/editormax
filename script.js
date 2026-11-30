@@ -1,5 +1,5 @@
 // Cole aqui a URL /exec da implantação do Apps Script.
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwlPnlaAum8QP5qwOTr610drWK1Ono0Nh5MqZOD3bOmEtymMIRUd-X5D2vzMRiI29ZEPQ/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzE9pB_3Y7AaqeWFO9p2T0v_rBxrTJsd2SEKOK3pk0jn73Rgr5NlHzK2thNR3TwGryQwA/exec';
 async function requestMAX(url, request) {
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) {
     throw new Error('Configure no JavaScript a URL /exec do Apps Script.');

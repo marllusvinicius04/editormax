@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "MAX EDITOR",
+  "short_name": "MAX EDITOR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#ffffff",
+  "background_color": "#ffffff",
+  "icons": [
+    {
+      "src": "./max-icone.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "https://i.ibb.co/SXYPwd1r/CRACH-S-DA-MAX-5.png",
+      "sizes": "any",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

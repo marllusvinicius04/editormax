@@ -3,26 +3,33 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MAX Foto Estúdio</title>
+<title>MAX EDITOR</title>
+<meta name="application-name" content="MAX EDITOR">
+<meta name="apple-mobile-web-app-title" content="MAX EDITOR">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./max-icone.svg" type="image/svg+xml">
+<link rel="icon" href="https://i.ibb.co/SXYPwd1r/CRACH-S-DA-MAX-5.png" type="image/png">
+<link rel="apple-touch-icon" href="https://i.ibb.co/SXYPwd1r/CRACH-S-DA-MAX-5.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&amp;family=Barlow+Condensed:wght@400;700&amp;family=Cormorant+Garamond:wght@400;700&amp;family=DM+Sans:wght@400;700&amp;family=Inter:wght@400;700&amp;family=Montserrat:wght@400;700&amp;family=Oswald:wght@400;700&amp;family=Playfair+Display:wght@400;700&amp;family=Poppins:wght@400;700&amp;display=swap">
 
 <link id="maxStyles" rel="stylesheet" href="./style.css">
 </head><body>
 <div id="maxLoading" hidden><div class="loading-card" role="status"><span class="max-spinner" aria-hidden="true"></span><strong id="maxLoadingText">Carregando…</strong></div></div>
 <header id="maxDashboard" class="max-dashboard" hidden>
-  <div class="max-identity"><span class="max-mark">M</span><strong>MAX Foto Estúdio</strong></div>
+  <div class="max-identity"><img class="max-brand-logo" src="https://i.ibb.co/hPnpSXn/CRACH-S-DA-MAX-4-2.png" alt="MAX EDITOR" decoding="async"></div>
   <nav aria-label="Áreas do Estúdio" class="max-tabs">
     <button id="openPhotos" aria-current="page">Álbuns</button>
     <button id="openDesigns">Modelos de artes</button>
     <button id="openCompanies">Empresas e chaves</button>
-    <a href="../portal-max/">Portal MAX</a>
+    <a href="../portal-max/">MAX ALBUM</a>
   </nav>
   <button id="logout">Sair</button>
 </header>
 <p id="maxMessage" class="max-message" role="status"></p>
 <div id="photoPanel">
 <main id="desk" class="desk">
-  <div id="photoDeskBrand" class="brand desk-brand"><span class="mark">M</span> MAX Foto Estúdio</div>
+  <div id="photoDeskBrand" class="brand desk-brand"><img class="max-brand-logo" src="https://i.ibb.co/hPnpSXn/CRACH-S-DA-MAX-4-2.png" alt="MAX EDITOR" decoding="async"></div>
   <section id="loginBox" class="sign-in">
     <h1>Acesso administrativo</h1>
     <form id="loginForm" class="project-fields">
@@ -67,7 +74,7 @@
 </dialog>
 
 <header class="top" id="editorTop" hidden>
-  <div class="brand"><span class="mark">M</span> <span id="currentName">MAX Foto Estúdio</span></div>
+  <div class="brand"><img class="max-brand-logo" src="https://i.ibb.co/hPnpSXn/CRACH-S-DA-MAX-4-2.png" alt="MAX EDITOR" decoding="async"> <span id="currentName">MAX EDITOR</span></div>
   <button id="homeBack">← Álbuns</button>
   <span class="sync-label" id="syncState" role="status"></span><button id="retrySave" hidden>Tentar salvar</button>
   <button id="import">＋ Importar fotos</button>

@@ -1836,6 +1836,7 @@ function setupCloud() {
   $('closeFinish').onclick = () => $('finishDialog').close();
   $('createDialog').addEventListener('cancel',event => { event.preventDefault(); if (!projectBusy) $('closeCreate').click(); });
   $('finishDialog').addEventListener('cancel',event => { if (projectBusy) event.preventDefault(); });
+  $('deliver').onclick = publishAlbum;
   $('createForm').onsubmit = createProject;
   $('finishForm').onsubmit = finishProject;
   $('homeBack').onclick = () => leaveEditor();

@@ -1192,6 +1192,20 @@ const controls = [
 const neutral = Object.fromEntries(controls.map(([key]) => [key,0]));
 const initial = () => ({tone:{...neutral}, preset:'Original',angle:0,flip:false,crop:''});
 const scenes = {
+  'Filtros coringa': [
+    ['Natural MAX',{highlights:-24,shadows:24,vibrance:12}],
+    ['Luz de vitrine',{exposure:.2,highlights:-28,shadows:18,sharpness:14}],
+    ['Pele natural',{contrast:-10,tint:4,highlights:-18,shadows:13,saturation:-5}],
+    ['Branco limpo',{exposure:.15,temperature:-12,highlights:-21,shadows:12}],
+    ['Produto em destaque',{contrast:15,vibrance:18,sharpness:20,highlights:-18}],
+    ['Comida apetitosa',{temperature:14,saturation:9,vibrance:18,shadows:13}],
+    ['Editorial neutro',{contrast:10,saturation:-15,fade:13,highlights:-25}],
+    ['Drama suave',{contrast:21,saturation:-8,shadows:11,vignette:18}],
+    ['Filme quente',{temperature:20,tint:6,fade:22,grain:10,highlights:-15}],
+    ['Frio urbano',{temperature:-22,tint:7,vibrance:11,contrast:12}],
+    ['Retrato luminoso',{exposure:.25,contrast:-12,shadows:27,highlights:-27}],
+    ['Monocromático suave',{saturation:-100,contrast:-3,fade:10,shadows:23}]
+  ],
   'Dia e sol': [
     ['Sol suave',{highlights:-33,shadows:20,contrast:-8,vibrance:10}],
     ['Cores vivas',{contrast:16,highlights:-25,shadows:15,saturation:9,vibrance:24}],
@@ -1963,6 +1977,7 @@ function render(target,image,edits,scale=1,background=false) {
     try { grade(ctx,out,frame.width,frame.height,edits.tone,scale); }
     finally { original.width = original.height = 1; }
   }
+  if (edits.retouch) applyRetouch(out,edits.retouch,frame,width,height,edits.flip);
   if (background) {
     out.globalCompositeOperation = 'destination-over';
     out.fillStyle = '#ffffff';
@@ -1971,16 +1986,130 @@ function render(target,image,edits,scale=1,background=false) {
   }
 }
 
+// Coordinates are stored in the original bitmap, independent of zoom and crop.
+function retouchPoint(x,y,frame,width,height,flip,inverse=false) {
+  const cosine=Math.cos(frame.radians),sine=Math.sin(frame.radians);
+  if(inverse){
+    const dx=x-frame.width/2,dy=y-frame.height/2;
+    return [((dx*cosine+dy*sine)*(flip?-1:1))/width+.5,(-dx*sine+dy*cosine)/height+.5];
+  }
+  const dx=(x-.5)*width*(flip?-1:1),dy=(y-.5)*height;
+  return [frame.width/2+dx*cosine-dy*sine,frame.height/2+dx*sine+dy*cosine];
+}
+function applyRetouch(out,strokes,frame,width,height,flip){
+  const surface=out.canvas;
+  const patch=document.createElement('canvas'),mask=document.createElement('canvas');
+  for(const [tool,size,strength,path] of strokes){
+    const radius=Math.max(1,size*Math.min(width,height)/1000);
+    const side=Math.ceil(radius*2);
+    patch.width=mask.width=side;patch.height=mask.height=side;
+    const effect=patch.getContext('2d'),feather=mask.getContext('2d');
+    const gradient=feather.createRadialGradient(side/2,side/2,0,side/2,side/2,side/2);
+    gradient.addColorStop(0,'#fff');gradient.addColorStop(.48,'#fff');gradient.addColorStop(1,'#fff0');
+    feather.fillStyle=gradient;feather.fillRect(0,0,side,side);
+    const point=index=>{
+      const x=parseInt(path.slice(index,index+2),36),y=parseInt(path.slice(index+2,index+4),36);
+      return retouchPoint(x/1295,y/1295,frame,width,height,flip);
+    };
+    const stamp=(x,y)=>{
+      const left=Math.round(x-side/2),top=Math.round(y-side/2);
+      effect.clearRect(0,0,side,side);
+      effect.save();
+      if(tool==='s')effect.filter='blur('+Math.max(1,radius*.12)+'px)';
+      if(tool==='l'||tool==='d')effect.filter=tool==='l'?'brightness(1.35)':'brightness(.66)';
+      if(tool==='c')effect.filter='contrast(1.35)';
+      const shift=tool==='h'?Math.round(radius*1.6)*(x+radius*3<frame.width?1:-1):0;
+      effect.drawImage(surface,-left-shift,-top);
+      effect.restore();
+      if(tool==='r'){
+        effect.globalCompositeOperation='source-atop';effect.fillStyle='#70a48255';effect.fillRect(0,0,side,side);effect.globalCompositeOperation='source-over';
+      }
+      effect.globalCompositeOperation='destination-in';effect.drawImage(mask,0,0);effect.globalCompositeOperation='source-over';
+      out.save();out.globalAlpha=strength/100;out.drawImage(patch,left,top);out.restore();
+    };
+    let previous=point(0);stamp(...previous);
+    for(let index=4;index<path.length;index+=4){
+      const next=point(index),count=Math.ceil(Math.hypot(next[0]-previous[0],next[1]-previous[1])/Math.max(1,radius*.55));
+      for(let step=1;step<=count;step++)stamp(previous[0]+(next[0]-previous[0])*step/count,previous[1]+(next[1]-previous[1])*step/count);
+      previous=next;
+    }
+  }
+}
+let brushStroke=null, zoomMode=false;
+const zoomLevels=[.5,.75,1,1.5,2,3,4];
+function stepZoom(direction,event){
+  if(!source || canvas.hidden)return;
+  const box=canvas.getBoundingClientRect(), bounds=stage.getBoundingClientRect();
+  const scale=box.width/geometry(source.width,source.height,active.edits).width;
+  const next=direction>0?zoomLevels.find(value=>value>scale+.015):zoomLevels.findLast(value=>value<scale-.015);
+  if(!next)return;
+  const x=event?.clientX ?? bounds.left+bounds.width/2,y=event?.clientY ?? bounds.top+bounds.height/2;
+  const fx=clamp((x-box.left)/box.width,0,1),fy=clamp((y-box.top)/box.height,0,1);
+  $('zoom').value=String(next);
+  schedulePreview();
+  requestAnimationFrame(()=>{
+    const updated=canvas.getBoundingClientRect();
+    stage.scrollBy(updated.left+fx*updated.width-x,updated.top+fy*updated.height-y);
+  });
+}
+function brushPoint(event){
+  const box=canvas.getBoundingClientRect(),shape=geometry(source.width,source.height,active.edits);
+  const [x,y]=retouchPoint((event.clientX-box.left)*shape.width/box.width,(event.clientY-box.top)*shape.height/box.height,shape,source.width,source.height,active.edits.flip,true);
+  const pack=value=>Math.round(clamp(value,0,1)*1295).toString(36).padStart(2,'0');
+  return pack(x)+pack(y);
+}
+function addBrushPoint(event){
+  const point=brushPoint(event),path=brushStroke[3];
+  if(path.endsWith(point))return;
+  const next=[...brushStroke];next[3]+=point;
+  if(JSON.stringify({...active.edits,retouch:[...(active.edits.retouch || []),next]}).length>3900)return;
+  brushStroke=next;schedulePreview();
+}
+function finishBrush(){
+  if(!brushStroke)return;
+  const stroke=brushStroke;brushStroke=null;
+  if(stroke[3])edit([active],edits=>({...edits,retouch:[...(edits.retouch || []),stroke]}));
+  $('brushRing').hidden=true;
+}
+canvas.addEventListener('pointerdown',event=>{
+  if(!active || !source || exporting || importing || projectBusy)return;
+  if(zoomMode){stepZoom(event.shiftKey || event.button===2?-1:1,event);return;}
+  if($('retouch').hidden || event.button!==0 || comparing)return;
+  brushStroke=[$('retouchTool').value,Number($('brushSize').value),Number($('brushStrength').value),''];
+  canvas.setPointerCapture(event.pointerId);addBrushPoint(event);
+  if(!brushStroke[3]){brushStroke=null;status('Limite de retoques da foto atingido. Desfaça um traço para continuar.');}
+});
+canvas.addEventListener('pointermove',event=>{
+  if(!source || $('retouch').hidden || zoomMode || comparing)return;
+  const box=canvas.getBoundingClientRect(),stageBox=stage.getBoundingClientRect();
+  const frame=geometry(source.width,source.height,active.edits);
+  const size=2*Number($('brushSize').value)*Math.min(source.width,source.height)/1000*box.width/frame.width;
+  const ring=$('brushRing');ring.hidden=false;
+  Object.assign(ring.style,{width:size+'px',height:size+'px',left:event.clientX-stageBox.left+stage.scrollLeft+'px',top:event.clientY-stageBox.top+stage.scrollTop+'px'});
+  if(brushStroke)addBrushPoint(event);
+});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,finishBrush);
+canvas.addEventListener('pointerleave',()=>{$('brushRing').hidden=true;});
+canvas.addEventListener('contextmenu',event=>{if(zoomMode)event.preventDefault();});
+$('zoomIn').onclick=()=>stepZoom(1);
+$('zoomOut').onclick=()=>stepZoom(-1);
+$('zoomTool').onclick=()=>{
+  zoomMode=!zoomMode;$('zoomTool').setAttribute('aria-pressed',String(zoomMode));
+  canvas.classList.toggle('zoom-mode',zoomMode);$('brushRing').hidden=true;
+};
+for(const id of ['brushSize','brushStrength'])$(id).oninput=()=>{$(id+'Value').value=$(id).value+(id==='brushStrength'?'%':'');};
+$('clearRetouch').onclick=()=>edit([active],edits=>{const next={...edits};delete next.retouch;return next;});
+
 function schedulePreview() {
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(() => {
     if (!active || !source) return;
-    const edits = comparing ? initial() : active.edits;
+    const edits = comparing ? initial() : brushStroke?.[3] ? {...active.edits,retouch:[...(active.edits.retouch || []),brushStroke]} : active.edits;
     const full = geometry(source.width,source.height,edits);
     const zoom = $('zoom').value;
     const fit = Math.min((stage.clientWidth-34)/full.width,(stage.clientHeight-34)/full.height,1);
     const displayScale = zoom === 'fit' ? Math.max(.02,fit) : Number(zoom);
-    const renderScale = Math.min(1,displayScale*devicePixelRatio,1900/Math.max(full.width,full.height));
+    const renderScale = Math.min(1,displayScale*devicePixelRatio,(zoom === 'fit' ? 1900 : 3600)/Math.max(full.width,full.height));
     render(canvas,source,edits,renderScale);
     canvas.style.width = Math.max(1,Math.round(full.width*displayScale))+'px';
     canvas.style.height = Math.max(1,Math.round(full.height*displayScale))+'px';
@@ -2046,6 +2175,7 @@ function refreshControls() {
 
 async function selectPhoto(photo) {
   if (active === photo && (source || !photo)) return;
+  finishBrush();
   active = photo; comparing = false; previewFailed = false;
   const token = ++previewToken;
   source?.close(); source = null; catalogSource = null;
@@ -2178,6 +2308,9 @@ function showPresets() {
 function showPanel(catalogVisible) {
   $('catalog').hidden = !catalogVisible;
   $('adjustments').hidden = catalogVisible;
+  $('retouch').hidden = true;
+  $('retouchTab').setAttribute('aria-pressed','false');
+  canvas.classList.remove('brush-mode');$('brushRing').hidden=true;
   $('catalogTab').setAttribute('aria-pressed',String(catalogVisible));
   $('adjustTab').setAttribute('aria-pressed',String(!catalogVisible));
   scheduleCatalog();
@@ -2582,6 +2715,12 @@ $('proofDialog').addEventListener('cancel',event => { if (exporting) event.preve
 $('proofForm').onsubmit = exportProof;
 $('catalogTab').onclick = () => showPanel(true);
 $('adjustTab').onclick = () => showPanel(false);
+$('retouchTab').onclick=()=>{
+  showPanel(false);$('adjustments').hidden=true;$('retouch').hidden=false;
+  $('adjustTab').setAttribute('aria-pressed','false');$('retouchTab').setAttribute('aria-pressed','true');
+  zoomMode=false;$('zoomTool').setAttribute('aria-pressed','false');
+  canvas.classList.remove('zoom-mode');canvas.classList.add('brush-mode');
+};
 window.addEventListener('beforeunload',event => { if (dirty.size || saveJob || exporting || importing || projectBusy || queuedExport) { event.preventDefault(); event.returnValue = ''; } });
 
 setupSliders();

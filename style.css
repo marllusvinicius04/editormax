@@ -169,3 +169,10 @@ button.primary,#designPanel .workbar button.primary,#photoPanel .top button.prim
 .portal-hero p{color:#ffffff}.portal-hero #refresh{background:#ffffff;color:#000000}
 #designPanel .stage,#photoPanel .stage,.design-dialog .design-stage{background-color:#000000}
 @media(max-width:700px){.max-brand-logo{width:110px;height:36px}}
+
+#photoPanel #stage{position:relative;place-items:safe center}
+#photoPanel #canvas.brush-mode{touch-action:none;cursor:crosshair}
+#photoPanel #canvas.zoom-mode{touch-action:none;cursor:zoom-in}
+#brushRing{pointer-events:none;position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);border:1px solid white;border-radius:50%;box-shadow:0 0 0 1px #000}
+#retouch{display:grid;gap:12px}
+#retouch input[type=range]{width:100%;accent-color:#f52c34}

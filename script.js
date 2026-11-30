@@ -287,7 +287,7 @@ function renderDesk() {
     const items=byKind('folder').filter(item=>(item.mode==='template')===templates);
     root.append(titleBox(templates?'Modelos de arte':'Pastas',templates?'Crie coleções com cores, fontes e imagens substituíveis.':'Organize as artes e os materiais de cada empresa.',
       button('Atualizar',()=>withStatus('Atualizando…',async()=>{await refresh();renderDesk();})),
-      button(templates?'＋ Nova coleção de modelos':'＋ Nova pasta',()=>folderDialog(templates),'primary')));
+      button(templates?'＋ Nova categoria':'＋ Nova pasta',()=>folderDialog(templates),'primary')));
     if(templates)section(root,'Modelos',items.map(projectCard),'Nenhuma pasta de pré-design.');
     else for(const mode of ['design','image','document'])section(root,modes[mode],items.filter(item=>item.mode===mode).map(projectCard),'Nenhuma pasta nesta categoria.');
   }else if(view==='brands'){
@@ -315,7 +315,7 @@ function folderDialog(template) {
   const name=input('text','',{required:true,maxLength:120});
   const client=select(companies.map(item=>[item.id,item.name]));
   const mode=select([['design','Conteúdos'],['image','Imagens'],['document','Documentos']]);
-  dialog(template?'Nova coleção de modelos':'Nova pasta',[field('Nome da pasta',name),...(!template?[field('Empresa',client),field('Tipo de pasta',mode)]:[])],
+  dialog(template?'Nova categoria':'Nova pasta',[field(template?'Nome da categoria':'Nome da pasta',name),...(!template?[field('Empresa',client),field('Tipo de pasta',mode)]:[])],
     'Criar pasta',async()=>{
       const created=await api('folder',{name:name.value,company:template?'':client.value,mode:template?'template':mode.value});
       records.push(created);folder=created;setView('folder');
@@ -420,7 +420,7 @@ function renderFolder(root) {
     const publication=approvals.find(review=>review.art===item.id), model=modelIndex.find(entry=>entry.parent===item.id);
     const frame=isArt?button('',()=>openArt(item),'art-preview'):null;
     if(frame){frame.append(node('small','Carregando prévia…'));frame.setAttribute('aria-label','Abrir '+item.name);previews.push([item,frame,companyOf(folder)?.kit || defaultKit]);}
-    grid.append(card(...(frame?[frame]:[]),node('h3',item.name),node('small',isArt?format(item.height):item.type),
+    grid.append(card(...(frame?[frame]:[]),node('h3',isTemplate?modelTitle(item.name):item.name),node('small',isArt?format(item.height):item.type),
       ...(isTemplate?[node('span',model?'Publicado · '+model.count+' foto(s)'+(model.version!==item.version?' · rascunho mais recente':''):'Rascunho','badge')]:isArt?[node('span',publication?(publication.approved?'Aprovada':'Aguardando aprovação')+(publication.version<item.version?' · Rascunho atualizado':''):'Rascunho','badge'+(publication?.approved?' approved':''))]:[]),
       actions(isArt?button('Abrir no editor',()=>openArt(item)):button('Baixar arquivo',()=>withStatus('Preparando download…',async()=>{const file=await api('download',{id:item.id});download(asBlob(file),file.name);})),button('Excluir',()=>removeContent(item),'danger'))));
   }
@@ -477,7 +477,10 @@ async function openArt(item) {
     folder=get(item.parent,'folder');startStudio(result.art,result.doc);
   });
 }
+const categorySeparator=' ⟦MAX:';
+const modelTitle=value=>value.endsWith('⟧') && value.includes(categorySeparator) ? value.slice(0,value.lastIndexOf(categorySeparator)) : value;
 function startStudio(item,documentData) {
+  if(folder.mode==='template')documentData.title=modelTitle(documentData.title);
   art=item;doc=documentData;selectItems([]);$('inlineText').hidden=true;history=[];future=[];dirty=false;drawing=null;generation++;
   canvas.width=doc.width;canvas.height=doc.height;
   $('artTitle').value=doc.title;$('caption').value=doc.caption || '';
@@ -509,8 +512,10 @@ async function save() {
   if(!doc || !art)return false;
   doc.title=$('artTitle').value.trim();
   if(!doc.title)throw new Error('Dê um título à arte.');
-  if(!dirty)return true;
-  const result=await api('save',{id:art.id,folder:folder.id,version:art.version,doc});
+  const title=folder.mode==='template'?doc.title+categorySeparator+folder.name+'⟧':doc.title;
+  if(title.length>120)throw new Error('O título da arte e o nome da categoria juntos ultrapassam o limite. Encurte o título.');
+  if(!dirty && title===art.name)return true;
+  const result=await api('save',{id:art.id,folder:folder.id,version:art.version,doc:{...doc,title}});
   art=result;records=records.map(item=>item.id===art.id?art:item);dirty=false;
   renderArtList();return true;
 }
@@ -529,7 +534,7 @@ function refreshToolbar() {
   $('saveArt').textContent=folder?.mode==='template'?'Salvar modelo':dirty?'Salvar alterações':'Salvar';
 }
 function renderArtList() {
-  $('artList').replaceChildren(...artItems().map(item=>button(item.name,()=>openArt(item),
+  $('artList').replaceChildren(...artItems().map(item=>button(modelTitle(item.name),()=>openArt(item),
     'art-row'+(item.id===art?.id?' active':''))));
 }
 function renderUI() {refreshToolbar();renderArtList();renderLayers();renderSelectionTools();renderProperties();queueRender();}

@@ -100,7 +100,7 @@
     <div class="stage" id="stage">
       <div class="empty" id="empty"><span class="mark">＋</span><h1>Abra seu ensaio</h1><p class="muted">Arraste suas fotos para cá ou escolha os arquivos. A edição acontece no seu navegador.</p><button class="primary" id="start">Escolher fotos</button></div>
       <p id="photoLoading" class="photo-loading busy" hidden>Carregando qualidade da foto…</p>
-      <canvas id="canvas" hidden aria-label="Prévia da foto"></canvas><span id="brushRing" hidden aria-hidden="true"></span>
+      <canvas id="canvas" tabindex="0" hidden aria-label="Prévia da foto"></canvas><span id="brushRing" hidden aria-hidden="true"></span>
     </div>
     <div class="status"><small id="status" role="status">Pronto para importar</small></div>
   </div>
@@ -123,9 +123,9 @@
       <p class="muted">Detecta pequenas manchas isoladas em cada foto. Confira o resultado com Ver original.</p>
       <p id="autoRetouchStatus" class="muted" role="status" hidden></p>
       <h2>Retoque localizado</h2>
-      <div class="row"><button id="lassoMode" type="button" aria-pressed="true">Laço livre</button><button id="brushMode" type="button" aria-pressed="false">Pincel</button></div>
-      <p id="lassoHint" class="muted" hidden>Clique e arraste para desenhar ao redor da área. Ao soltar, o contorno fecha. Escolha o efeito e aplique à seleção.</p>
-      <div id="lassoActions" class="row" hidden><button id="applyLasso" class="primary" type="button" data-needs-photo>Aplicar à seleção</button><button id="clearLasso" type="button">Limpar seleção</button></div>
+      <div class="row"><button id="lassoMode" type="button" aria-pressed="true">Laço inteligente</button><button id="brushMode" type="button" aria-pressed="false">Pincel</button></div>
+      <p id="lassoHint" class="muted" hidden>Clique em pontos ao redor da área. Volte ao primeiro ponto ou use Fechar laço. Segure Shift ao clicar para marcar sem o encaixe na borda.</p>
+      <div id="lassoActions" class="row" hidden><button id="closeLasso" type="button" data-needs-photo>Fechar laço</button><button id="applyLasso" class="primary" type="button" data-needs-photo>Aplicar à seleção</button><button id="clearLasso" type="button">Limpar seleção</button></div>
       <p id="lassoStatus" class="muted" role="status"></p>
       <label class="field">Efeito<select id="retouchTool" data-needs-photo><option value="s">Suavizar pele</option><option value="h">Limpar imperfeições</option><option value="l">Clarear</option><option value="d">Escurecer</option><option value="c">Realçar detalhes</option><option value="r">Reduzir vermelhidão</option></select></label>
       <label class="field">Tamanho <output id="brushSizeValue">18</output><input id="brushSize" type="range" min="3" max="90" value="18" data-needs-photo></label>

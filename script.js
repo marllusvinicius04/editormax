@@ -2104,9 +2104,9 @@ function applyRetouch(out,strokes,frame,width,height,flip){
     }
   }
 }
-let brushStroke=null, zoomMode=false, lassoMode=true, lassoPath='', lassoPointer=null;
+let brushStroke=null, zoomMode=false, lassoMode=true, lassoPath='', lassoClosed=false;
 function clearLasso(){
-  lassoPath='';lassoPointer=null;$('lassoActions').hidden=true;$('lassoStatus').textContent='';schedulePreview();
+  lassoPath='';lassoClosed=false;updateLasso();
 }
 function setRetouchMode(freehand){
   lassoMode=freehand;setZoomMode(false);clearLasso();
@@ -2117,21 +2117,35 @@ function setRetouchMode(freehand){
   $('retouchTool').closest('label').hidden=freehand;
   $('brushRing').hidden=true;
 }
-function finishLasso(event){
-  if(lassoPointer!==event.pointerId)return;
-  if(event.type==='pointerup')appendLassoPoint(event);
-  lassoPointer=null;
-  if(event.type!=='pointerup' || lassoPath.length<12){clearLasso();return;}
-  $('lassoActions').hidden=false;
-  $('retouchTool').closest('label').hidden=false;
-  $('lassoStatus').textContent='Área selecionada. Escolha um efeito e aplique.';
+function updateLasso(){
+  $('lassoActions').hidden=!lassoPath;
+  $('closeLasso').hidden=lassoClosed;
+  $('closeLasso').disabled=lassoPath.length<12;
+  $('applyLasso').hidden=!lassoClosed;
+  $('retouchTool').closest('label').hidden=lassoMode && !lassoClosed;
+  $('lassoStatus').textContent=lassoClosed?'Área selecionada. Escolha um efeito e aplique.':
+    lassoPath?'Pontos marcados: '+lassoPath.length/4+'.':'';
   schedulePreview();
 }
+function closeLasso(){
+  if(!lassoMode || lassoClosed || lassoPath.length<12 || zoomMode || comparing || importing || exporting || projectBusy)return;
+  const points=lassoPixels(lassoPath,{width:1,height:1,radians:0},1,1,false);
+  const [x,y]=points[0];
+  if(!points.some(([px,py],i)=>i>1 && Math.abs((points[1][0]-x)*(py-y)-(points[1][1]-y)*(px-x))>1e-7)){
+    $('lassoStatus').textContent='Marque pontos que contornem uma área.';
+    return;
+  }
+  lassoClosed=true;updateLasso();
+}
+$('closeLasso').onclick=closeLasso;
+canvas.addEventListener('keydown',event=>{
+  if(event.key==='Escape' && lassoPath){event.preventDefault();clearLasso();}
+});
 $('brushMode').onclick=()=>setRetouchMode(false);
 $('lassoMode').onclick=()=>setRetouchMode(true);
 $('clearLasso').onclick=()=>setRetouchMode(true);
 $('applyLasso').onclick=()=>{
-  if(!active || lassoPath.length<12 || lassoPointer!==null || comparing || importing || exporting || projectBusy)return;
+  if(!active || !lassoClosed || comparing || importing || exporting || projectBusy)return;
   const entry=['a:'+$('retouchTool').value,0,Number($('brushStrength').value),lassoPath];
   const updated={...active.edits,retouch:[...(active.edits.retouch || []),entry]};
   if(JSON.stringify(updated).length>3900){$('lassoStatus').textContent='Limite de retoques atingido. Desfaça um ajuste e tente novamente.';return;}
@@ -2155,20 +2169,52 @@ function stepZoom(direction,event){
     stage.scrollBy(updated.left+fx*updated.width-x,updated.top+fy*updated.height-y);
   });
 }
-function brushPoint(event){
+function brushPoint(event,snap=false){
   const box=canvas.getBoundingClientRect(),shape=geometry(source.width,source.height,active.edits);
-  const [x,y]=retouchPoint((event.clientX-box.left)*shape.width/box.width,(event.clientY-box.top)*shape.height/box.height,shape,source.width,source.height,active.edits.flip,true);
+  let [x,y]=retouchPoint((event.clientX-box.left)*shape.width/box.width,(event.clientY-box.top)*shape.height/box.height,shape,source.width,source.height,active.edits.flip,true);
+  if(snap && !event.shiftKey){
+    [x,y]=snapLassoEdge(x,y,shape.width/box.width);
+  }
   const pack=value=>Math.round(clamp(value,0,1)*1295).toString(36).padStart(2,'0');
   return pack(x)+pack(y);
 }
-function appendLassoPoint(event){
-  const point=brushPoint(event);
-  if(lassoPath.slice(-4)===point)return;
-  if(lassoPath.length>=1600){
-    // Keep the start and spread the saved points across the full drawing.
-    lassoPath=lassoPath.match(/.{4}/g).filter((_,index)=>index%2===0).join('');
+function snapLassoEdge(x,y,scale){
+  // Analyze a small patch of the original image to avoid snapping to the overlay.
+  const radius=Math.max(1,Math.min(24,scale*8));
+  const side=21, half=10;
+  const left=x*source.width-radius,top=y*source.height-radius;
+  if(left<0 || top<0 || left+2*radius>source.width || top+2*radius>source.height)return [x,y];
+  const patch=document.createElement('canvas');patch.width=patch.height=side;
+  const ctx=patch.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(source,left,top,2*radius,2*radius,0,0,side,side);
+  const {data}=ctx.getImageData(0,0,side,side);
+  const difference=(a,b)=>Math.hypot(data[a]-data[b],data[a+1]-data[b+1],data[a+2]-data[b+2]);
+  let best=26,offsetX=0,offsetY=0;
+  for(let dy=-8;dy<=8;dy++){
+    for(let dx=-8;dx<=8;dx++){
+      const distance=Math.hypot(dx,dy);
+      if(distance>8)continue;
+      const i=((dy+half)*side+dx+half)*4;
+      const score=Math.max(difference(i-4,i+4),difference(i-side*4,i+side*4))-distance*4;
+      if(score>best){best=score;offsetX=dx;offsetY=dy;}
+    }
   }
-  lassoPath+=point;
+  return [x+offsetX*2*radius/(side*source.width),y+offsetY*2*radius/(side*source.height)];
+}
+function markLassoPoint(event){
+  if(lassoClosed)clearLasso();
+  if(lassoPath.length>=12){
+    const box=canvas.getBoundingClientRect(),shape=geometry(source.width,source.height,active.edits);
+    const [[x,y]]=lassoPixels(lassoPath.slice(0,4),shape,source.width,source.height,active.edits.flip);
+    if(Math.hypot(event.clientX-box.left-x*box.width/shape.width,event.clientY-box.top-y*box.height/shape.height)<12){
+      closeLasso();return;
+    }
+  }
+  if(lassoPath.length>=1600){
+    $('lassoStatus').textContent='Feche o contorno para aplicar o retoque.';return;
+  }
+  const point=brushPoint(event,true);
+  if(lassoPath.slice(-4)!==point){lassoPath+=point;updateLasso();}
 }
 function addBrushPoint(event){
   const point=brushPoint(event),path=brushStroke[3];
@@ -2187,26 +2233,14 @@ canvas.addEventListener('pointerdown',event=>{
   if(!active || !source || exporting || importing || projectBusy)return;
   if(zoomMode){stepZoom(event.shiftKey || event.button===2?-1:1,event);return;}
   if($('retouch').hidden || event.button!==0 || comparing)return;
-  if(lassoMode){
-    if(lassoPointer!==null)return;
-    clearLasso();lassoPointer=event.pointerId;appendLassoPoint(event);
-    canvas.setPointerCapture(event.pointerId);schedulePreview();return;
-  }
+  if(lassoMode){canvas.focus({preventScroll:true});markLassoPoint(event);return;}
   brushStroke=[$('retouchTool').value,Number($('brushSize').value),Number($('brushStrength').value),''];
   canvas.setPointerCapture(event.pointerId);addBrushPoint(event);
   if(!brushStroke[3]){brushStroke=null;status('Limite de retoques da foto atingido. Desfaça um traço para continuar.');}
 });
 canvas.addEventListener('pointermove',event=>{
   if(!source || $('retouch').hidden || zoomMode || comparing)return;
-  if(lassoMode){
-    if(lassoPointer===event.pointerId){
-      const samples=event.getCoalescedEvents?.() || [];
-      for(const sample of samples)appendLassoPoint(sample);
-      appendLassoPoint(event);
-      schedulePreview();
-    }
-    return;
-  }
+  if(lassoMode)return;
   const box=canvas.getBoundingClientRect(),stageBox=stage.getBoundingClientRect();
   const frame=geometry(source.width,source.height,active.edits);
   const size=2*Number($('brushSize').value)*Math.min(source.width,source.height)/1000*box.width/frame.width;
@@ -2214,7 +2248,7 @@ canvas.addEventListener('pointermove',event=>{
   Object.assign(ring.style,{width:size+'px',height:size+'px',left:event.clientX-stageBox.left+stage.scrollLeft+'px',top:event.clientY-stageBox.top+stage.scrollTop+'px'});
   if(brushStroke)addBrushPoint(event);
 });
-for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,event=>{finishBrush();finishLasso(event);});
+for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,finishBrush);
 canvas.addEventListener('pointerleave',()=>{$('brushRing').hidden=true;});
 canvas.addEventListener('contextmenu',event=>{if(zoomMode)event.preventDefault();});
 $('zoomIn').onclick=()=>stepZoom(1);
@@ -2278,12 +2312,18 @@ function schedulePreview() {
     if(lassoPath && lassoMode && !zoomMode && !comparing && !$('retouch').hidden){
       const ctx=canvas.getContext('2d'),width=source.width*renderScale,height=source.height*renderScale;
       const points=lassoPixels(lassoPath,geometry(width,height,edits),width,height,edits.flip);
-      const complete=lassoPointer===null;
+      const complete=lassoClosed;
       traceLasso(ctx,points,0,0,complete);
       ctx.save();
       if(complete){ctx.fillStyle='#f52c3422';ctx.fill('evenodd');}
       ctx.lineWidth=3;ctx.strokeStyle='#000';ctx.stroke();
-      ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.strokeStyle='#fff';ctx.stroke();ctx.restore();
+      ctx.lineWidth=1.5;ctx.setLineDash([5,4]);ctx.strokeStyle='#fff';ctx.stroke();
+      ctx.setLineDash([]);
+      if(!complete)points.forEach(([x,y],index)=>{
+        ctx.beginPath();ctx.arc(x,y,(index===0?5:3)*renderScale/displayScale,0,Math.PI*2);
+        ctx.fillStyle=index===0?'#f52c34':'#fff';ctx.fill();ctx.strokeStyle='#25191c';ctx.stroke();
+      });
+      ctx.restore();
     }
     canvas.style.width = Math.max(1,Math.round(full.width*displayScale))+'px';
     canvas.style.height = Math.max(1,Math.round(full.height*displayScale))+'px';

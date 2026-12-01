@@ -186,21 +186,39 @@ function fontGallery(item){
   }
   dialog('Prévia das fontes',[grid]);
 }
-function editCanvasText(item){
-  if(!item||item.type!=='text'||item.locked||locked)return;
-  const field=$('inlineText'),scale=canvas.clientWidth/doc.width;
+function editCanvasText(item,selectText=false){
+  if(!item||item.type!=='text'||item.hidden||item.locked||locked)return;
+  const field=$('inlineText'),scale=canvas.getBoundingClientRect().width/doc.width;
+  if(!field.hidden && field.dataset.layer===item.id){field.focus();return;}
+  if(!field.hidden)field.blur();
+  const composition=doc;
+  field.dataset.layer=item.id;
+  field.maxLength=6500;
+  const [red,green,blue]=hexRGB(item.color);
+  const background=red*.2126+green*.7152+blue*.0722>145?'#21191c':'#fff';
   const place=()=>{
     Object.assign(field.style,{left:item.x*scale+'px',top:item.y*scale+'px',width:item.w*scale+'px',height:item.h*scale+'px',
       fontFamily:fontFor(item),fontSize:item.size*scale+'px',lineHeight:item.lineHeight,fontWeight:item.bold?'700':'400',
-      fontStyle:item.italic?'italic':'normal',textAlign:item.align,letterSpacing:item.letterSpacing*scale+'px',color:layerColor(item),
+      fontStyle:item.italic?'italic':'normal',textAlign:item.align,letterSpacing:item.letterSpacing*scale+'px',color:item.color,background,
       transform:'rotate('+item.rotation+'deg)'});
   };
-  place();field.value=item.text;field.hidden=false;field.focus();
-  field.onblur=()=>{if(field.hidden)return;field.hidden=true;if(field.value!==item.text)change(()=>{item.text=field.value;});};
-  field.onkeydown=event=>{
-    if(event.key==='Escape'){field.hidden=true;canvas.focus();}
-    if(event.key==='Enter'&&(event.ctrlKey||event.metaKey)){event.preventDefault();field.blur();canvas.focus();}
+  place();field.value=item.text;field.hidden=false;
+  field.onblur=()=>{
+    if(field.hidden)return;
+    field.hidden=true;
+    if(doc!==composition || !doc.layers.includes(item) || field.value===item.text)return;
+    record(currentSnapshot());item.text=field.value;
+    renderLayers();refreshToolbar();queueRender();
   };
+  field.onkeydown=event=>{
+    if(event.key==='Escape'){event.preventDefault();field.hidden=true;canvas.focus();}
+    if((event.ctrlKey||event.metaKey) && ['Enter','s','S'].includes(event.key)){
+      event.preventDefault();field.blur();canvas.focus();
+      if(event.key.toLowerCase()==='s')$('saveArt').click();
+    }
+  };
+  field.focus({preventScroll:true});
+  if(selectText)field.select();
 }
 
 const kit=(composition=doc)=>composition?.branding || (folder && companyOf(folder)?.kit) || defaultKit;
@@ -587,7 +605,9 @@ function layer(type,properties={}) {
   return {...base,...properties};
 }
 function addLayer(type,properties) {
-  change(()=>{const item=layer(type,properties);doc.layers.push(item);selectItems([item]);});
+  const item=layer(type,properties);
+  change(()=>{doc.layers.push(item);selectItems([item]);});
+  if(type==='text')editCanvasText(item,true);
 }
 function fontFor(item,brand=kit()) { return item.fontRole ? (brand[item.fontRole] || item.font) : item.font; }
 function fontSpec(item,brand=kit()) { return [item.italic?'italic':'normal',item.bold?'700':'400',item.size+'px','"'+fontFor(item,brand)+'", sans-serif'].join(' '); }
@@ -661,6 +681,7 @@ function drawLayer(painter,item,preview,brand=kit()) {
     const asset=layerAsset(item,brand);
     if(asset)requestImage(asset).catch(()=>{});
     const bitmap=images.get(asset)?.bitmap;
+    const frame=imageFramePath(w,h,item.frame);
     if(bitmap){
       const scale=item.fit==='contain'?Math.min(w/bitmap.width,h/bitmap.height):Math.max(w/bitmap.width,h/bitmap.height);
       const iw=bitmap.width*scale,ih=bitmap.height*scale;
@@ -668,10 +689,11 @@ function drawLayer(painter,item,preview,brand=kit()) {
       const source=withDuotone(bitmap,asset,effect,Math.min(3072,Math.max(256,iw,ih)));
       if(item.blur)painter.filter='blur('+item.blur+'px)';
       if(item.shadow?.enabled){
-        painter.fillStyle=item.shadow.color;painter.fillRect(0,0,w,h);painter.shadowColor='transparent';
+        painter.fillStyle=item.shadow.color;painter.fill(frame);painter.shadowColor='transparent';
       }
-      painter.beginPath();painter.rect(0,0,w,h);painter.clip();painter.drawImage(source,(w-iw)/2,(h-ih)/2,iw,ih);
+      painter.clip(frame);painter.drawImage(source,(w-iw)/2,(h-ih)/2,iw,ih);
     }else if(preview){
+      painter.clip(frame);
       painter.fillStyle='#d8e0e4';painter.fillRect(0,0,w,h);painter.fillStyle='#304656';
       painter.font='26px sans-serif';painter.textAlign='center';painter.textBaseline='middle';
       painter.fillText(images.get(asset)?.error?'Imagem indisponível':asset?'Carregando…':item.label || 'Espaço para imagem',w/2,h/2,w*.9);
@@ -757,7 +779,10 @@ canvas.onpointerdown=event=>{
   const point=canvasPoint(event),old=currentLayer(),tolerance=12*doc.width/canvas.clientWidth;
   const handle=selection().length===1?hitHandle(old,point,tolerance):-1;
   const found=handle>=0?old:[...doc.layers].reverse().find(item=>{
-    if(item.hidden)return false;const p=localPoint(item,point);return p.x>=0&&p.y>=0&&p.x<=item.w&&p.y<=item.h;
+    if(item.hidden)return false;
+    const p=localPoint(item,point);
+    if(item.type==='image' && item.frame)return ctx.isPointInPath(imageFramePath(item.w,item.h,item.frame),p.x,p.y);
+    return p.x>=0&&p.y>=0&&p.x<=item.w&&p.y<=item.h;
   });
   const add=event.shiftKey||event.ctrlKey||event.metaKey;
   selectLayer(found,add,true);renderUI();
@@ -797,8 +822,10 @@ canvas.onpointermove=event=>{
 };
 function endDrag(event){
   if(!drawing || event.pointerId!==drawing.pointer)return;
-  if(drawing.moved)record(drawing.snapshot);
+  const {moved,snapshot,item,handle}=drawing;
+  if(moved)record(snapshot);
   drawing=null;canvas.style.cursor='default';renderUI();
+  if(!moved && handle<0 && event.type==='pointerup')editCanvasText(item);
 }
 canvas.onpointerup=endDrag;canvas.onpointercancel=endDrag;canvas.onlostpointercapture=endDrag;
 function control(label,type,current,apply,options) {
@@ -870,7 +897,7 @@ function renderProperties(){
     control('Entrelinhas','number',item.lineHeight,value=>{item.lineHeight=limited(value,.7,3);},{min:.7,max:3,step:.05}),
     control('Espaçamento','number',item.letterSpacing,value=>{item.letterSpacing=limited(value,-8,50);},{min:-8,max:50,step:1}),
     actions(button(item.bold?'Remover negrito':'Negrito',()=>change(()=>{item.bold=!item.bold;})),button(item.italic?'Remover itálico':'Itálico',()=>change(()=>{item.italic=!item.italic;}))));
-  if(item.type==='image')parts.push(actions(
+  if(item.type==='image')parts.push(control('Moldura da imagem','select',item.frame || '',set('frame'),imageFrames),actions(
     button('Espelhar H',()=>change(()=>{item.flipX=!item.flipX;})),
     button('Espelhar V',()=>change(()=>{item.flipY=!item.flipY;}))),
     control('Encaixe','select',item.fit,set('fit'),[['cover','Preencher'],['contain','Ajustar']]),
@@ -1046,7 +1073,6 @@ $('removeArt').onclick=()=>{if(art&&!locked)removeContent(art);};
 $('personalize').onclick=async()=>{if(await maybeSave())customizeDialog([art]);};
 $('deleteSelection').onclick=deleteSelection;
 $('clearSelection').onclick=()=>{selectItems([]);renderUI();};
-canvas.ondblclick=()=>{if(selection().length===1)editCanvasText(currentLayer());};
 document.addEventListener('pointerdown',event=>{
   if(view!=='studio'||!selection().length||drawing||$('formDialog').open)return;
   if(!event.target.closest('.tools,.workbar,.canvas-frame,.stage-tools,#design-formDialog')){
@@ -1060,11 +1086,13 @@ for(const [id,key] of [['artTitle','title'],['caption','caption'],['pageBackgrou
   $(id).onchange=()=>change(()=>{doc[key]=$(id).value;if(key==='background')doc.backgroundSlot='';});
 }
 $('addImage').onclick=()=>pickUpload();$('chooseImage').onclick=()=>imageDialog();
+const imageFrames=[['','Retângulo'],['circle','Círculo'],['ellipse','Elipse'],['rounded','Cantos arredondados'],['diamond','Losango']];
 const gallery=[
   ['Texto','Texto','text',{text:'Aa',fontRole:'',font:'Georgia'}],
   ['Subtítulo','Texto','text',{text:'Abc',fontRole:'body',size:48,bold:false,h:160}],
   ...Object.entries(shapeNames).map(([type,label])=>[label,['gradient','glow','softShadow'].includes(type)?'Efeitos':'Formas',type,{}]),
   ['Espaço de foto','Imagem','image',{slot:'photo',label:'Foto principal'}],
+  ...imageFrames.slice(1).map(([frame,name])=>[name,'Imagem','image',{slot:'photo',label:'Foto · '+name,frame,w:520,h:frame==='ellipse'?360:520}]),
   ['Logo do kit','Imagem','image',{slot:'logo',fit:'contain',label:'Logotipo',w:260,h:170}],
   ['Fundo com foto','Imagem','image',{slot:'photo',label:'Foto de fundo'},true]
 ];
@@ -1962,7 +1990,7 @@ function render(target,image,edits,scale=1,background=false) {
   const graded = Object.values(edits.tone).some(Boolean);
   const original = graded ? document.createElement('canvas') : target;
   original.width = frame.width; original.height = frame.height;
-  const ctx = original.getContext('2d',{willReadFrequently:graded});
+  const ctx = original.getContext('2d',{willReadFrequently:graded || !!edits.retouch?.some(([tool])=>tool==='auto')});
   ctx.imageSmoothingQuality = 'high';
   ctx.save();
   ctx.translate(frame.width/2,frame.height/2);
@@ -1970,6 +1998,8 @@ function render(target,image,edits,scale=1,background=false) {
   ctx.scale(edits.flip ? -1 : 1,1);
   ctx.drawImage(image,-width/2,-height/2,width,height);
   ctx.restore();
+  const automatic=edits.retouch?.find(([tool])=>tool==='auto');
+  if(automatic)healRetouchSpots(ctx,automatic[3],width,height,(x,y)=>retouchPoint(x,y,frame,width,height,edits.flip));
   const out = target.getContext('2d');
   if (graded) {
     try { grade(ctx,out,frame.width,frame.height,edits.tone,scale); }
@@ -2037,6 +2067,7 @@ function applyRetouch(out,strokes,frame,width,height,flip){
   const surface=out.canvas;
   const patch=document.createElement('canvas'),mask=document.createElement('canvas');
   for(const [tool,size,strength,path] of strokes){
+    if(tool==='auto')continue;
     if(tool.startsWith('a:')){applyLassoEffect(out,tool.slice(2),strength,path,frame,width,height,flip);continue;}
     const radius=Math.max(1,size*Math.min(width,height)/1000);
     const side=Math.ceil(radius*2);
@@ -2181,6 +2212,42 @@ $('zoomTool').onclick=()=>{
 };
 for(const id of ['brushSize','brushStrength'])$(id).oninput=()=>{$(id+'Value').value=$(id).value+(id==='brushStrength'?'%':'');};
 $('clearRetouch').onclick=()=>edit([active],edits=>{const next={...edits};delete next.retouch;return next;});
+
+async function autoRetouch(targets) {
+  if(!active || importing || exporting || projectBusy)return;
+  const report=$('autoRetouchStatus'), results=new Map(), failures=[];
+  const project=currentProject;
+  importing=true;refreshControls();report.hidden=false;
+  try {
+    for(const [index,photo] of targets.entries()){
+      report.textContent='Analisando '+(index+1)+' de '+targets.length+' · '+photo.file.name;
+      await new Promise(resolve=>setTimeout(resolve,25));
+      let image;
+      try {
+        image=await bitmap(await photoFile(photo));
+        const path=detectRetouchSpots(image);
+        const next={...photo.edits};
+        const strokes=(next.retouch || []).filter(([tool])=>tool!=='auto');
+        if(path)strokes.unshift(['auto',0,0,path]);
+        if(strokes.length)next.retouch=strokes;
+        else delete next.retouch;
+        if(JSON.stringify(next).length>3900)throw new Error('limite de retoques da foto');
+        results.set(photo,next);
+      } catch(error) {
+        failures.push(photo.file.name+' ('+error.message+')');
+      } finally {image?.close();}
+    }
+    if(currentProject!==project)return;
+    edit([...results.keys()],(_state,photo)=>results.get(photo));
+    const corrected=[...results.values()].filter(edits=>edits.retouch?.some(([tool])=>tool==='auto')).length;
+    report.textContent=results.size+' foto(s) analisada(s) · '+corrected+' com retoque automático'+
+      (failures.length?' · '+failures.length+' falharam: '+failures.join(' | '):'.');
+  } finally {
+    importing=false;refreshControls();
+  }
+}
+$('autoRetouchOne').onclick=()=>autoRetouch([active]);
+$('autoRetouchAll').onclick=()=>autoRetouch([...photos]);
 
 function schedulePreview() {
   cancelAnimationFrame(frame);
@@ -2327,7 +2394,7 @@ function record(changes) {
 function edit(targets,update,perPhoto) {
   if (!active || exporting || projectBusy) return;
   const changes = targets.map(photo => {
-    const before = photo.edits, after = perPhoto ? {...before,...perPhoto(photo)} : update(before);
+    const before = photo.edits, after = perPhoto ? {...before,...perPhoto(photo)} : update(before,photo);
     photo.edits = after;
     return {photo,before,after};
   });
@@ -2336,7 +2403,7 @@ function edit(targets,update,perPhoto) {
 }
 
 function history(from,to,key) {
-  if (exporting || !from.length) return;
+  if (importing || exporting || !from.length) return;
   const changes = from.pop();
   for (const change of changes) change.photo.edits = change[key];
   to.push(changes);

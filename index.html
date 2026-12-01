@@ -118,6 +118,10 @@
       <div class="presets" id="presets" hidden></div>
     </section>
     <section id="retouch" hidden>
+      <h2>Correção automática de detalhes</h2>
+      <div class="row"><button id="autoRetouchOne" type="button" data-needs-photo>Corrigir foto atual</button><button id="autoRetouchAll" type="button" data-needs-photo>Corrigir álbum inteiro</button></div>
+      <p class="muted">Detecta pequenas manchas isoladas em cada foto. Confira o resultado com Ver original.</p>
+      <p id="autoRetouchStatus" class="muted" role="status" hidden></p>
       <h2>Retoque localizado</h2>
       <div class="row"><button id="brushMode" type="button" aria-pressed="true">Pincel</button><button id="lassoMode" type="button" aria-pressed="false">Laço automático</button></div>
       <p id="lassoHint" class="muted" hidden>Contorne a área que quer retocar. Ao soltar, escolha o efeito e aplique de uma vez.</p>
@@ -208,5 +212,5 @@
 
 <dialog id="publishProgress" class="publish-progress">
 <div class="publish-progress-content"><span id="publishIndicator" class="max-spinner" aria-hidden="true"></span><strong id="publishTitle">Publicando no Portal</strong><progress id="publishMeter" max="1" value="0"></progress><p id="publishCount" role="status"></p><button id="publishDismiss" type="button" hidden>Fechar</button></div>
-</dialog><script src="./script.js" defer></script>
+</dialog><script src="./auto-retouch.js" defer></script><script src="./image-frame.js" defer></script><script src="./script.js" defer></script>
 </body></html>

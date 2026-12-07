@@ -170,7 +170,40 @@ button.primary,#designPanel .workbar button.primary,#photoPanel .top button.prim
 #designPanel .stage,#photoPanel .stage,.design-dialog .design-stage{background-color:#000000}
 @media(max-width:700px){.max-brand-logo{width:110px;height:36px}}
 
-#photoPanel #stage{position:relative;place-items:safe center}
+/* Confina a rolagem do editor de fotos aos painéis e à área de zoom. */
+@media (min-width:711px){
+  body:has(#photoPanel:not([hidden]) > #editor:not([hidden])){
+    overflow:hidden;
+  }
+  body:has(#photoPanel:not([hidden]) > #editor:not([hidden])) > #maxDashboard{
+    flex:none;
+  }
+  #photoPanel:has(> #editor:not([hidden])){
+    display:flex;
+    flex-direction:column;
+    flex:1;
+    min-height:0;
+    overflow:auto;
+  }
+  #photoPanel #editor{
+    grid-template-rows:minmax(0,1fr);
+    min-height:150px;
+  }
+  #photoPanel #editor > aside{
+    min-height:0;
+    overscroll-behavior:contain;
+  }
+}
+#photoPanel #stage{
+  position:relative;
+  display:flex;
+  min-width:0;
+  overscroll-behavior:contain;
+}
+#photoPanel #stage > :not(#brushRing){
+  flex:none;
+  margin:auto;
+}
 #photoPanel #canvas.brush-mode{touch-action:none;cursor:crosshair}
 #photoPanel #canvas.zoom-mode{touch-action:none;cursor:zoom-in}
 #brushRing{pointer-events:none;position:absolute;box-sizing:border-box;transform:translate(-50%,-50%);border:1px solid white;border-radius:50%;box-shadow:0 0 0 1px #000}

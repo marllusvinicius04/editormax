@@ -2305,8 +2305,13 @@ function schedulePreview() {
     const edits = comparing ? initial() : brushStroke?.[3] ? {...active.edits,retouch:[...(active.edits.retouch || []),brushStroke]} : active.edits;
     const full = geometry(source.width,source.height,edits);
     const zoom = $('zoom').value;
-    const fit = Math.min((stage.clientWidth-34)/full.width,(stage.clientHeight-34)/full.height,1);
-    const displayScale = zoom === 'fit' ? Math.max(.02,fit) : Number(zoom);
+    if (!stage.clientWidth || !stage.clientHeight) return;
+    const {paddingLeft, paddingRight, paddingTop, paddingBottom} = getComputedStyle(stage);
+    const availableWidth = Math.max(1, stage.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight) - 1);
+    const availableHeight = Math.max(1, stage.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom) - 1);
+    const displayScale = zoom === 'fit'
+      ? Math.min(availableWidth / full.width, availableHeight / full.height, 1)
+      : Number(zoom);
     const renderScale = Math.min(1,displayScale*devicePixelRatio,(zoom === 'fit' ? 1900 : 3600)/Math.max(full.width,full.height));
     render(canvas,source,edits,renderScale);
     if(lassoPath && lassoMode && !zoomMode && !comparing && !$('retouch').hidden){
@@ -2327,6 +2332,7 @@ function schedulePreview() {
     }
     canvas.style.width = Math.max(1,Math.round(full.width*displayScale))+'px';
     canvas.style.height = Math.max(1,Math.round(full.height*displayScale))+'px';
+    if (zoom === 'fit') stage.scrollTo(0, 0);
   });
 }
 
